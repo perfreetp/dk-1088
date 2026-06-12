@@ -38,7 +38,7 @@ const ReportPage: React.FC = () => {
     }, 1500)
   }
 
-  const progress = currentSession 
+  const progress = currentSession && currentSession.targetRevenue > 0
     ? Math.min(100, (currentSession.actualRevenue / currentSession.targetRevenue) * 100)
     : 0
 

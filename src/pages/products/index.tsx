@@ -6,7 +6,7 @@ import { useStore } from '@/store'
 import type { Product } from '@/types'
 
 const ProductsPage: React.FC = () => {
-  const { products, addProduct, updateProduct } = useStore()
+  const { products, addProduct, updateProduct, deleteProduct } = useStore()
   const [showModal, setShowModal] = useState(false)
   const [editingProduct, setEditingProduct] = useState<Product | null>(null)
   const [formData, setFormData] = useState({
@@ -84,8 +84,10 @@ const ProductsPage: React.FC = () => {
     Taro.showModal({
       title: '确认删除',
       content: `确定要删除商品「${product.name}」吗？`,
+      confirmColor: '#E74C3C',
       success: (res) => {
         if (res.confirm) {
+          deleteProduct(product.id)
           Taro.showToast({ title: '删除成功', icon: 'success' })
         }
       }

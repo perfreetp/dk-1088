@@ -38,11 +38,14 @@ const FinancesPage: React.FC = () => {
     }
   }, [currentSessionId, financeRecords])
 
-  const totalRevenue = parseFloat(formData.mobilePayment) + parseFloat(formData.cashPayment) + parseFloat(formData.otherIncome)
-  const totalExpense = parseFloat(formData.boothFee) + parseFloat(formData.transportFee) + parseFloat(formData.otherExpense)
+  const toNum = (val: string) => parseFloat(val) || 0
+  const totalRevenue = toNum(formData.mobilePayment) + toNum(formData.cashPayment) + toNum(formData.otherIncome)
+  const totalExpense = toNum(formData.boothFee) + toNum(formData.transportFee) + toNum(formData.otherExpense)
   const profit = totalRevenue - totalExpense
-  const sellRate = parseFloat(formData.stockQuantity) > 0 
-    ? ((parseFloat(formData.soldQuantity) / parseFloat(formData.stockQuantity)) * 100).toFixed(1)
+  const stockQty = toNum(formData.stockQuantity)
+  const sellQty = toNum(formData.soldQuantity)
+  const sellRate = stockQty > 0 
+    ? ((sellQty / stockQty) * 100).toFixed(1)
     : '0'
 
   const handleSubmit = () => {
@@ -174,7 +177,7 @@ const FinancesPage: React.FC = () => {
         <View className={styles.formItem}>
           <Text className={styles.formLabel}>剩余库存</Text>
           <Text className={styles.formValue}>
-            {Math.max(0, parseFloat(formData.stockQuantity) - parseFloat(formData.soldQuantity))} 件
+            {Math.max(0, stockQty - sellQty)} 件
           </Text>
         </View>
       </View>

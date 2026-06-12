@@ -1,6 +1,40 @@
-import { createContext, useContext, useState, useCallback, ReactNode } from 'react'
+import { createContext, useContext, useState, useCallback, ReactNode, useEffect } from 'react'
 import type { Session, FinanceRecord, Product, Feedback, Report, LocationStats } from '@/types'
 import { mockSessions, mockFinanceRecords, mockProducts, mockFeedbacks } from '@/data/mock'
+
+const STORAGE_KEY = 'market_ledger_data'
+
+interface StoredData {
+  sessions: Session[]
+  financeRecords: FinanceRecord[]
+  products: Product[]
+  feedbacks: Feedback[]
+}
+
+const loadFromStorage = (): StoredData => {
+  try {
+    const data = localStorage.getItem(STORAGE_KEY)
+    if (data) {
+      return JSON.parse(data)
+    }
+  } catch (e) {
+    console.error('Failed to load data from storage:', e)
+  }
+  return {
+    sessions: mockSessions,
+    financeRecords: mockFinanceRecords,
+    products: mockProducts,
+    feedbacks: mockFeedbacks
+  }
+}
+
+const saveToStorage = (data: StoredData) => {
+  try {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(data))
+  } catch (e) {
+    console.error('Failed to save data to storage:', e)
+  }
+}
 
 interface StoreContextType {
   sessions: Session[]
@@ -15,6 +49,7 @@ interface StoreContextType {
   updateFinanceRecord: (id: string, updates: Partial<FinanceRecord>) => void
   addProduct: (product: Omit<Product, 'id'>) => void
   updateProduct: (id: string, updates: Partial<Product>) => void
+  deleteProduct: (id: string) => void
   addFeedback: (feedback: Omit<Feedback, 'id'>) => void
   updateFeedback: (id: string, updates: Partial<Feedback>) => void
   setCurrentSessionId: (id: string | null) => void
@@ -25,11 +60,20 @@ interface StoreContextType {
 const StoreContext = createContext<StoreContextType | null>(null)
 
 export const StoreProvider = ({ children }: { children: ReactNode }) => {
-  const [sessions, setSessions] = useState<Session[]>(mockSessions)
-  const [financeRecords, setFinanceRecords] = useState<FinanceRecord[]>(mockFinanceRecords)
-  const [products, setProducts] = useState<Product[]>(mockProducts)
-  const [feedbacks, setFeedbacks] = useState<Feedback[]>(mockFeedbacks)
-  const [currentSessionId, setCurrentSessionId] = useState<string | null>(mockSessions[0]?.id || null)
+  const initialData = loadFromStorage()
+  const [sessions, setSessions] = useState<Session[]>(initialData.sessions)
+  const [financeRecords, setFinanceRecords] = useState<FinanceRecord[]>(initialData.financeRecords)
+  const [products, setProducts] = useState<Product[]>(initialData.products)
+  const [feedbacks, setFeedbacks] = useState<Feedback[]>(initialData.feedbacks)
+  const [currentSessionId, setCurrentSessionIdState] = useState<string | null>(initialData.sessions[0]?.id || null)
+
+  useEffect(() => {
+    saveToStorage({ sessions, financeRecords, products, feedbacks })
+  }, [sessions, financeRecords, products, feedbacks])
+
+  const setCurrentSessionId = useCallback((id: string | null) => {
+    setCurrentSessionIdState(id)
+  }, [])
 
   const addSession = useCallback((session: Omit<Session, 'id'>) => {
     const newSession: Session = {
@@ -38,7 +82,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
     }
     setSessions(prev => [newSession, ...prev])
     setCurrentSessionId(newSession.id)
-  }, [])
+  }, [setCurrentSessionId])
 
   const updateSession = useCallback((id: string, updates: Partial<Session>) => {
     setSessions(prev => prev.map(s => s.id === id ? { ...s, ...updates } : s))
@@ -50,7 +94,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       const remaining = sessions.filter(s => s.id !== id)
       setCurrentSessionId(remaining.length > 0 ? remaining[0].id : null)
     }
-  }, [currentSessionId, sessions])
+  }, [currentSessionId, sessions, setCurrentSessionId])
 
   const addFinanceRecord = useCallback((record: Omit<FinanceRecord, 'id'>) => {
     const newRecord: FinanceRecord = {
@@ -76,6 +120,10 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
     setProducts(prev => prev.map(p => p.id === id ? { ...p, ...updates } : p))
   }, [])
 
+  const deleteProduct = useCallback((id: string) => {
+    setProducts(prev => prev.filter(p => p.id !== id))
+  }, [])
+
   const addFeedback = useCallback((feedback: Omit<Feedback, 'id'>) => {
     const newFeedback: Feedback = {
       ...feedback,
@@ -93,10 +141,21 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
     const finance = financeRecords.find(f => f.sessionId === sessionId)
     const feedback = feedbacks.find(f => f.sessionId === sessionId)
 
-    if (!session || !finance) return null
+    if (!session) return null
 
-    const totalRevenue = finance.mobilePayment + finance.cashPayment + finance.otherIncome
-    const totalExpense = finance.boothFee + finance.transportFee + finance.otherExpense
+    const fin = finance || {
+      boothFee: 0,
+      transportFee: 0,
+      stockQuantity: 0,
+      soldQuantity: 0,
+      mobilePayment: 0,
+      cashPayment: 0,
+      otherIncome: 0,
+      otherExpense: 0
+    }
+
+    const totalRevenue = fin.mobilePayment + fin.cashPayment + fin.otherIncome
+    const totalExpense = fin.boothFee + fin.transportFee + fin.otherExpense
     const profit = totalRevenue - totalExpense
     const roi = totalExpense > 0 ? ((profit / totalExpense) * 100).toFixed(1) : '0'
 
@@ -104,7 +163,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
     if (feedback) {
       feedback.suggestions.forEach(s => preparationList.push(s))
     }
-    if (finance.stockQuantity - finance.soldQuantity < 20) {
+    if (fin.stockQuantity - fin.soldQuantity < 20 && fin.stockQuantity > 0) {
       preparationList.push('补货商品库存')
     }
     preparationList.push('检查摊位布置')
@@ -122,8 +181,8 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       bestTimeSlot: session.notes.includes('8点') ? '晚上8点-10点' : '下午2点-6点',
       preparationList,
       summary: profit >= 0 
-        ? `本场利润 ${profit} 元，投入产出比 ${roi}%。继续保持！`
-        : `本场亏损 ${Math.abs(profit)} 元，需要分析原因调整策略。`
+        ? `本场利润 ${profit.toFixed(2)} 元，投入产出比 ${roi}%。继续保持！`
+        : `本场亏损 ${Math.abs(profit).toFixed(2)} 元，需要分析原因调整策略。`
     }
   }, [sessions, financeRecords, feedbacks])
 
@@ -159,8 +218,8 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       result.push({
         location,
         totalSessions: stats.count,
-        avgRevenue: Math.round(stats.totalRevenue / stats.count),
-        avgProfit: Math.round((stats.totalRevenue - stats.totalExpense) / stats.count),
+        avgRevenue: stats.count > 0 ? Math.round(stats.totalRevenue / stats.count) : 0,
+        avgProfit: stats.count > 0 ? Math.round((stats.totalRevenue - stats.totalExpense) / stats.count) : 0,
         bestSession: bestSession.date
       })
     })
@@ -182,6 +241,7 @@ export const StoreProvider = ({ children }: { children: ReactNode }) => {
       updateFinanceRecord,
       addProduct,
       updateProduct,
+      deleteProduct,
       addFeedback,
       updateFeedback,
       setCurrentSessionId,

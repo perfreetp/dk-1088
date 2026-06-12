@@ -6,7 +6,7 @@ import { useStore } from '@/store'
 import type { Session, LocationStats } from '@/types'
 
 const SessionsPage: React.FC = () => {
-  const { sessions, addSession, setCurrentSessionId, currentSessionId, getLocationStats } = useStore()
+  const { sessions, addSession, setCurrentSessionId, currentSessionId, getLocationStats, updateSession } = useStore()
   const [showModal, setShowModal] = useState(false)
   const [formData, setFormData] = useState({
     date: '',
@@ -48,12 +48,17 @@ const SessionsPage: React.FC = () => {
 
   const handlePhoto = (session: Session) => {
     Taro.chooseImage({
-      count: 1,
+      count: 3,
       sizeType: ['compressed'],
       sourceType: ['album', 'camera'],
       success: (res) => {
         const tempFilePaths = res.tempFilePaths
+        const newPhotos = [...session.photos, ...tempFilePaths]
+        updateSession(session.id, { photos: newPhotos })
         Taro.showToast({ title: '图片保存成功', icon: 'success' })
+      },
+      fail: () => {
+        Taro.showToast({ title: '图片选择失败', icon: 'none' })
       }
     })
   }
